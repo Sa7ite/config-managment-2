@@ -1,0 +1,14 @@
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\bin\Debug\net8.0\DependencyGraphVisualizer.exe
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\bin\Debug\net8.0\DependencyGraphVisualizer.deps.json
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\bin\Debug\net8.0\DependencyGraphVisualizer.runtimeconfig.json
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\bin\Debug\net8.0\DependencyGraphVisualizer.dll
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\bin\Debug\net8.0\DependencyGraphVisualizer.pdb
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.AssemblyInfoInputs.cache
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.AssemblyInfo.cs
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.csproj.CoreCompileInputs.cache
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.dll
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\refint\DependencyGraphVisualizer.dll
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.pdb
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.genruntimeconfig.cache
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\ref\DependencyGraphVisualizer.dll
