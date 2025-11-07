@@ -1,13 +1,17 @@
-// 1. СНАЧАЛА основной код (top-level statements)
 try
 {
     var parser = new CommandLineParser();
     var options = parser.Parse(args);
-    parser.DisplayOptions(options);
-    Console.WriteLine("\nDependency analysis completed successfully!");
     
-    if (options.AsciiTreeMode)
-        Console.WriteLine("\nASCII Tree mode is enabled (placeholder for future implementation)");
+    // получаем и выводим зависимости
+    var mavenService = new MavenService();
+    var dependencies = await mavenService.GetDependenciesAsync(options);
+    
+    Console.WriteLine($"\nDirect dependencies for {options.PackageName}:{options.PackageVersion}");
+    foreach (var dependency in dependencies)
+    {
+        Console.WriteLine($"  - {dependency.GroupId}:{dependency.ArtifactId}:{dependency.Version}");
+    }
 }
 catch (CommandLineParseException ex)
 {
@@ -25,17 +29,13 @@ catch (Exception ex)
     Environment.Exit(1);
 }
 
-// 2. ПОТОМ объявления классов
+
 
 public class CommandLineOptions
 {
     public string? PackageName { get; set; }
     public string? RepositoryUrl { get; set; }
-    public string? RepositoryMode { get; set; }
     public string? PackageVersion { get; set; }
-    public string? OutputFileName { get; set; }
-    public bool AsciiTreeMode { get; set; }
-    public string? FilterSubstring { get; set; }
 }
 
 public class CommandLineParseException : Exception
@@ -56,22 +56,8 @@ public static class InputValidator
         if (string.IsNullOrWhiteSpace(options.RepositoryUrl))
             throw new CommandLineParseException("Repository URL or path is required");
 
-        if (!string.IsNullOrWhiteSpace(options.RepositoryMode) && 
-            options.RepositoryMode != "local" && options.RepositoryMode != "remote")
-            throw new CommandLineParseException("Repository mode must be either 'local' or 'remote'");
-
-        if (!string.IsNullOrWhiteSpace(options.OutputFileName))
-            ValidateFileName(options.OutputFileName);
-    }
-
-    private static void ValidateFileName(string fileName)
-    {
-        var invalidChars = Path.GetInvalidFileNameChars();
-        if (fileName.Any(c => invalidChars.Contains(c)))
-            throw new CommandLineParseException($"Output file name contains invalid characters: {fileName}");
-
-        if (string.IsNullOrWhiteSpace(Path.GetFileNameWithoutExtension(fileName)))
-            throw new CommandLineParseException("Output file name cannot be empty");
+        if (string.IsNullOrWhiteSpace(options.PackageVersion))
+            throw new CommandLineParseException("Package version is required");
     }
 }
 
@@ -91,16 +77,8 @@ public class CommandLineParser
                         options.PackageName = GetNextArgument(args, ref i); break;
                     case "--repository": case "-r":
                         options.RepositoryUrl = GetNextArgument(args, ref i); break;
-                    case "--mode": case "-m":
-                        options.RepositoryMode = GetNextArgument(args, ref i); break;
                     case "--version": case "-v":
                         options.PackageVersion = GetNextArgument(args, ref i); break;
-                    case "--output": case "-o":
-                        options.OutputFileName = GetNextArgument(args, ref i); break;
-                    case "--ascii-tree": case "-a":
-                        options.AsciiTreeMode = true; break;
-                    case "--filter": case "-f":
-                        options.FilterSubstring = GetNextArgument(args, ref i); break;
                     case "--help": case "-h":
                         DisplayHelp(); Environment.Exit(0); break;
                     default:
@@ -118,18 +96,6 @@ public class CommandLineParser
         }
     }
 
-    public void DisplayOptions(CommandLineOptions options)
-    {
-        Console.WriteLine("User-configured parameters:");
-        Console.WriteLine($"  Package Name: {options.PackageName ?? "Not specified"}");
-        Console.WriteLine($"  Repository URL/Path: {options.RepositoryUrl ?? "Not specified"}");
-        Console.WriteLine($"  Repository Mode: {options.RepositoryMode ?? "Not specified"}");
-        Console.WriteLine($"  Package Version: {options.PackageVersion ?? "Not specified"}");
-        Console.WriteLine($"  Output File: {options.OutputFileName ?? "Not specified"}");
-        Console.WriteLine($"  ASCII Tree Mode: {options.AsciiTreeMode}");
-        Console.WriteLine($"  Filter Substring: {options.FilterSubstring ?? "Not specified"}");
-    }
-
     private string GetNextArgument(string[] args, ref int index)
     {
         if (index + 1 >= args.Length || args[index + 1].StartsWith("-"))
@@ -139,19 +105,164 @@ public class CommandLineParser
 
     private void DisplayHelp()
     {
-        Console.WriteLine("Dependency Graph Visualizer - Package Dependency Analysis Tool");
+        Console.WriteLine("Dependency Graph Visualizer - Maven Package Analysis");
         Console.WriteLine("\nUsage:\n  dotnet run [options]");
         Console.WriteLine("\nOptions:");
         Console.WriteLine("  -n, --package-name <name>    Name of the package to analyze (required)");
-        Console.WriteLine("  -r, --repository <url/path>  Repository URL or file path (required)");
-        Console.WriteLine("  -m, --mode <local|remote>    Repository working mode");
-        Console.WriteLine("  -v, --version <version>      Package version");
-        Console.WriteLine("  -o, --output <filename>      Output image file name");
-        Console.WriteLine("  -a, --ascii-tree            Enable ASCII tree output mode");
-        Console.WriteLine("  -f, --filter <substring>     Package filter substring");
+        Console.WriteLine("  -r, --repository <url>       Maven repository URL (required)");
+        Console.WriteLine("  -v, --version <version>      Package version (required)");
         Console.WriteLine("  -h, --help                  Show this help message");
         Console.WriteLine("\nExamples:");
-        Console.WriteLine("  dotnet run -n \"Newtonsoft.Json\" -r \"https://nuget.org\" -a");
-        Console.WriteLine("  dotnet run --package-name \"MyPackage\" --repository \"./local-repo\" --mode local");
+        Console.WriteLine("  dotnet run -n \"org.springframework.boot\" -v \"2.7.0\" -r \"https://repo1.maven.org/maven2\"");
+        Console.WriteLine("  dotnet run --package-name \"com.google.guava\" --version \"31.1-jre\" --repository \"https://repo.maven.apache.org/maven2\"");
+    }
+}
+
+
+
+public class MavenDependency
+{
+    public string GroupId { get; set; } = string.Empty;
+    public string ArtifactId { get; set; } = string.Empty;
+    public string Version { get; set; } = string.Empty;
+    public string Scope { get; set; } = "compile"; // по умолчанию
+}
+
+public class MavenService
+{
+    private readonly HttpClient _httpClient;
+
+    public MavenService()
+    {
+        _httpClient = new HttpClient();
+        _httpClient.Timeout = TimeSpan.FromSeconds(30);
+    }
+
+    public async Task<List<MavenDependency>> GetDependenciesAsync(CommandLineOptions options)
+    {
+        try
+        {
+            // Формируем URL для POM файла
+            var pomUrl = BuildPomUrl(options);
+            Console.WriteLine($"Fetching POM from: {pomUrl}");
+
+            // Скачиваем POM файл
+            var pomContent = await _httpClient.GetStringAsync(pomUrl);
+            
+            // Парсим зависимости
+            return ParseDependenciesFromPom(pomContent);
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new CommandLineParseException($"Failed to fetch POM file: {ex.Message}");
+        }
+        catch (Exception ex)
+        {
+            throw new CommandLineParseException($"Error getting dependencies: {ex.Message}");
+        }
+    }
+
+    private string BuildPomUrl(CommandLineOptions options)
+    {
+        // Предполагаем что packageName в формате "groupId:artifactId"
+        var parts = options.PackageName!.Split(':');
+        if (parts.Length != 2)
+        {
+            throw new CommandLineParseException("Package name should be in format 'groupId:artifactId'");
+        }
+
+        var groupId = parts[0];
+        var artifactId = parts[1];
+        var version = options.PackageVersion;
+
+        // Преобразуем groupId в путь (org.springframework -> org/springframework)
+        var groupPath = groupId.Replace('.', '/');
+        
+        return $"{options.RepositoryUrl!.TrimEnd('/')}/{groupPath}/{artifactId}/{version}/{artifactId}-{version}.pom";
+    }
+
+    private List<MavenDependency> ParseDependenciesFromPom(string pomContent)
+    {
+        var dependencies = new List<MavenDependency>();
+
+        try
+        {
+            // Простой парсинг XML - ищем теги <dependency>
+            var startIndex = 0;
+            
+            while ((startIndex = pomContent.IndexOf("<dependency>", startIndex)) != -1)
+            {
+                var endIndex = pomContent.IndexOf("</dependency>", startIndex);
+                if (endIndex == -1) break;
+
+                var dependencyXml = pomContent.Substring(startIndex, endIndex - startIndex + 13);
+                var dependency = ParseSingleDependency(dependencyXml);
+                
+                if (dependency != null)
+                {
+                    dependencies.Add(dependency);
+                }
+
+                startIndex = endIndex + 13;
+            }
+        }
+        catch (Exception ex)
+        {
+            throw new CommandLineParseException($"Error parsing POM file: {ex.Message}");
+        }
+
+        return dependencies;
+    }
+
+    private MavenDependency? ParseSingleDependency(string dependencyXml)
+    {
+        try
+        {
+            var dependency = new MavenDependency();
+
+            // Извлекаем groupId
+            var groupIdStart = dependencyXml.IndexOf("<groupId>");
+            var groupIdEnd = dependencyXml.IndexOf("</groupId>");
+            if (groupIdStart != -1 && groupIdEnd != -1)
+            {
+                dependency.GroupId = dependencyXml.Substring(groupIdStart + 9, groupIdEnd - groupIdStart - 9);
+            }
+
+            // Извлекаем artifactId
+            var artifactIdStart = dependencyXml.IndexOf("<artifactId>");
+            var artifactIdEnd = dependencyXml.IndexOf("</artifactId>");
+            if (artifactIdStart != -1 && artifactIdEnd != -1)
+            {
+                dependency.ArtifactId = dependencyXml.Substring(artifactIdStart + 12, artifactIdEnd - artifactIdStart - 12);
+            }
+
+            // Извлекаем version
+            var versionStart = dependencyXml.IndexOf("<version>");
+            var versionEnd = dependencyXml.IndexOf("</version>");
+            if (versionStart != -1 && versionEnd != -1)
+            {
+                dependency.Version = dependencyXml.Substring(versionStart + 9, versionEnd - versionStart - 9);
+            }
+
+            // Извлекаем scope (необязательно)
+            var scopeStart = dependencyXml.IndexOf("<scope>");
+            var scopeEnd = dependencyXml.IndexOf("</scope>");
+            if (scopeStart != -1 && scopeEnd != -1)
+            {
+                dependency.Scope = dependencyXml.Substring(scopeStart + 7, scopeEnd - scopeStart - 7);
+            }
+
+            // Пропускаем зависимости без обязательных полей
+            if (string.IsNullOrEmpty(dependency.GroupId) || string.IsNullOrEmpty(dependency.ArtifactId))
+            {
+                return null;
+            }
+
+            return dependency;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 }

@@ -12,3 +12,4 @@ C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\
 C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.pdb
 C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.genruntimeconfig.cache
 C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\ref\DependencyGraphVisualizer.dll
+C:\Users\thunder\Desktop\МУСОР(МИРЭА)\config\2\config-managment-2\obj\Debug\net8.0\DependencyGraphVisualizer.sourcelink.json
