@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("DependencyGraphVisualizer")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+1f114786210de743e91d1314c79be39427563f97")]
 [assembly: System.Reflection.AssemblyProductAttribute("DependencyGraphVisualizer")]
 [assembly: System.Reflection.AssemblyTitleAttribute("DependencyGraphVisualizer")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
