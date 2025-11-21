@@ -1,28 +1,45 @@
-// 1. СНАЧАЛА основной код (top-level statements)
+// основной код
 try
 {
     var parser = new CommandLineParser();
     var options = parser.Parse(args);
-
+    
     var dependencyService = new DependencyService();
-
-    if (options.RepositoryMode == "file")
+    
+    if (options.ReverseMode)
     {
-        // Режим тестирования с файлом
-        Console.WriteLine($"Using test repository file: {options.RepositoryUrl}");
-        var graph = await dependencyService.BuildDependencyGraphFromFileAsync(options);
-        GraphPrinter.PrintDependencyGraph(graph, options.FilterSubstring);
+        // РЕЖИМ ОБРАТНЫХ ЗАВИСИМОСТЕЙ 
+        if (options.RepositoryMode == "file")
+        {
+            Console.WriteLine($"Finding reverse dependencies for {options.PackageName}:{options.PackageVersion}");
+            Console.WriteLine($"Using test repository file: {options.RepositoryUrl}");
+            var reverseDeps = dependencyService.FindReverseDependenciesFromFile(options);
+            GraphPrinter.PrintReverseDependencies(reverseDeps, options.PackageName!, options.PackageVersion!);
+        }
+        else
+        {
+            Console.WriteLine($"Reverse dependencies not supported for remote repositories in this version");
+            Console.WriteLine($"Use test file mode instead: -m file -r <test-file>");
+            Environment.Exit(1);
+        }
     }
     else
     {
-        // Режим работы с удаленным репозиторием
-        Console.WriteLine($"Building dependency graph for {options.PackageName}:{options.PackageVersion}");
-        var graph = await dependencyService.BuildDependencyGraphAsync(options);
-        GraphPrinter.PrintDependencyGraph(graph, options.FilterSubstring);
+        // СТАНДАРТНЫЙ РЕЖИМ
+        if (options.RepositoryMode == "file")
+        {
+            Console.WriteLine($"Using test repository file: {options.RepositoryUrl}");
+            var graph = await dependencyService.BuildDependencyGraphFromFileAsync(options);
+            GraphPrinter.PrintDependencyGraph(graph, options.FilterSubstring);
+        }
+        else
+        {
+            Console.WriteLine($"Building dependency graph for {options.PackageName}:{options.PackageVersion}");
+            var graph = await dependencyService.BuildDependencyGraphAsync(options);
+            GraphPrinter.PrintDependencyGraph(graph, options.FilterSubstring);
+        }
     }
 }
-
-
 catch (CommandLineParseException ex)
 {
     Console.ForegroundColor = ConsoleColor.Red;
@@ -39,7 +56,7 @@ catch (Exception ex)
     Environment.Exit(1);
 }
 
-// 2. ПОТОМ объявления классов
+// объявления классов
 
 public class CommandLineOptions
 {
@@ -48,6 +65,7 @@ public class CommandLineOptions
     public string? RepositoryMode { get; set; }
     public string? PackageVersion { get; set; }
     public string? FilterSubstring { get; set; }
+    public bool ReverseMode { get; set; } // НОВЫЙ ПАРАМЕТР
 }
 
 public class CommandLineParseException : Exception
@@ -112,6 +130,8 @@ public class CommandLineParser
                         options.PackageVersion = GetNextArgument(args, ref i); break;
                     case "--filter": case "-f":
                         options.FilterSubstring = GetNextArgument(args, ref i); break;
+                    case "--reverse": case "-R": 
+                        options.ReverseMode = true; break;
                     case "--help": case "-h":
                         DisplayHelp(); Environment.Exit(0); break;
                     default:
@@ -146,18 +166,19 @@ public class CommandLineParser
         Console.WriteLine("  -m, --mode <mode>            Repository mode: remote, file (default: remote)");
         Console.WriteLine("  -v, --version <version>      Package version (required)");
         Console.WriteLine("  -f, --filter <substring>     Filter packages containing substring");
+        Console.WriteLine("  -R, --reverse               Find reverse dependencies (file mode only)");
         Console.WriteLine("  -h, --help                  Show this help message");
         Console.WriteLine("\nExamples:");
-        Console.WriteLine("  # Remote Maven repository");
+        Console.WriteLine("  # Standard dependency graph");
+        Console.WriteLine("  dotnet run -n \"A\" -v \"1.0\" -m file -r \"test-repo.txt\"");
+        Console.WriteLine("  # Reverse dependencies");
+        Console.WriteLine("  dotnet run -n \"D\" -v \"1.0\" -m file -r \"test-repo.txt\" -R");
+        Console.WriteLine("  # Remote repository");
         Console.WriteLine("  dotnet run -n \"org.springframework.boot:spring-boot-starter-web\" -v \"2.7.0\" -r \"https://repo1.maven.org/maven2\"");
-        Console.WriteLine("  # Test mode with file");
-        Console.WriteLine("  dotnet run -m file -r \"test-repo.txt\" -n \"A\" -v \"1.0\"");
-        Console.WriteLine("  # With filter");
-        Console.WriteLine("  dotnet run -n \"com.google.guava:guava\" -v \"31.1-jre\" -r \"https://repo.maven.apache.org/maven2\" -f \"test\"");
     }
 }
 
-// 3. СЕРВИС ДЛЯ ПОСТРОЕНИЯ ГРАФА ЗАВИСИМОСТЕЙ
+// СЕРВИС ДЛЯ ПОСТРОЕНИЯ ГРАФА ЗАВИСИМОСТЕЙ
 
 public class DependencyService
 {
@@ -323,6 +344,41 @@ public class DependencyService
         return node;
     }
 
+    // ПОИСК ОБРАТНЫХ ЗАВИСИМОСТЕЙ
+    public List<(string, string)> FindReverseDependenciesFromFile(CommandLineOptions options)
+    {
+        if (!File.Exists(options.RepositoryUrl))
+            throw new CommandLineParseException($"Test repository file not found: {options.RepositoryUrl}");
+
+        var fileContent = File.ReadAllText(options.RepositoryUrl);
+        var dependenciesMap = ParseTestRepositoryFile(fileContent);
+        
+        var targetPackage = $"{options.PackageName}:{options.PackageVersion}";
+        var reverseDependencies = new List<(string, string)>();
+
+        // Ищем все пакеты, которые зависят от целевого пакета
+        foreach (var (sourcePackage, dependencies) in dependenciesMap)
+        {
+            foreach (var (depName, depVersion) in dependencies)
+            {
+                var depKey = $"{depName}:{depVersion}";
+                if (depKey == targetPackage)
+                {
+                    // Нашли пакет, который зависит от целевого
+                    var sourceParts = sourcePackage.Split(':');
+                    if (sourceParts.Length == 2)
+                    {
+                        reverseDependencies.Add((sourceParts[0], sourceParts[1]));
+                    }
+                    break;
+                }
+            }
+        }
+
+        return reverseDependencies;
+    }
+
+    // СУЩЕСТВУЮЩИЙ МЕТОД ПАРСИНГА ФАЙЛА
     private Dictionary<string, List<(string, string)>> ParseTestRepositoryFile(string content)
     {
         var dependenciesMap = new Dictionary<string, List<(string, string)>>();
@@ -355,7 +411,7 @@ public class DependencyService
     }
 }
 
-// 4. СЕРВИС ДЛЯ РАБОТЫ С MAVEN (из этапа 2)
+// СЕРВИС ДЛЯ РАБОТЫ С MAVEN
 
 public class MavenDependency
 {
@@ -462,7 +518,7 @@ public class MavenService
     }
 }
 
-// 5. ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ДЛЯ ВЫВОДА
+// ВСПОМОГАТЕЛЬНЫЕ МЕТОДЫ ДЛЯ ВЫВОДА
 
 public static class GraphPrinter
 {
@@ -482,5 +538,24 @@ public static class GraphPrinter
         {
             PrintDependencyGraph(dependency, filterSubstring, depth + 1);
         }
+    }
+
+    // МЕТОД ДЛЯ ВЫВОДА ОБРАТНЫХ ЗАВИСИМОСТЕЙ
+    public static void PrintReverseDependencies(List<(string, string)> reverseDeps, string targetPackage, string targetVersion)
+    {
+        Console.WriteLine($"\n🔄 Reverse Dependencies for {targetPackage}:{targetVersion}");
+        
+        if (reverseDeps.Count == 0)
+        {
+            Console.WriteLine("   No packages depend on this package");
+            return;
+        }
+
+        foreach (var (pkgName, pkgVersion) in reverseDeps)
+        {
+            Console.WriteLine($"   └── {pkgName}:{pkgVersion}");
+        }
+        
+        Console.WriteLine($"\n   Total: {reverseDeps.Count} package(s) depend on {targetPackage}:{targetVersion}");
     }
 }
